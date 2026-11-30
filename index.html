@@ -1,0 +1,377 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Alarm</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background: #f1f5f9;
+    margin: 0;
+    padding: 20px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+}
+
+.container {
+    background: white;
+    width: 100%;
+    max-width: 390px;
+    padding: 25px;
+    border-radius: 14px;
+    box-shadow: 0 4px 15px #00000015;
+}
+
+h2 {
+    text-align: center;
+}
+
+.clock {
+    text-align: center;
+    font-size: 36px;
+    font-weight: bold;
+    margin: 20px 0 5px;
+}
+
+.date {
+    text-align: center;
+    color: #64748b;
+    margin-bottom: 25px;
+}
+
+label {
+    display: block;
+    margin: 15px 0 7px;
+    font-weight: bold;
+}
+
+input[type="time"] {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-size: 18px;
+}
+
+.days {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.days label {
+    margin: 0;
+    font-weight: normal;
+    background: #e2e8f0;
+    padding: 9px;
+    border-radius: 6px;
+    font-size: 13px;
+}
+
+button {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 7px;
+    margin-top: 15px;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+#toggleBtn {
+    background: #16a34a;
+    color: white;
+}
+
+#stopBtn {
+    background: #dc2626;
+    color: white;
+    display: none;
+}
+
+.status {
+    text-align: center;
+    margin-top: 18px;
+    padding: 12px;
+    background: #f1f5f9;
+    border-radius: 7px;
+    color: #334155;
+}
+
+#message {
+    text-align: center;
+    font-weight: bold;
+    margin-top: 15px;
+    color: #dc2626;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>SMART ALARM</h2>
+
+<div class="clock" id="clock">00:00:00</div>
+<div class="date" id="date"></div>
+
+<label>Atur Waktu Alarm</label>
+<input type="time" id="alarmTime">
+
+<label>Pilih Hari Alarm</label>
+
+<div class="days">
+<label><input type="checkbox" value="1"> Sen</label>
+<label><input type="checkbox" value="2"> Sel</label>
+<label><input type="checkbox" value="3"> Rab</label>
+<label><input type="checkbox" value="4"> Kam</label>
+<label><input type="checkbox" value="5"> Jum</label>
+<label><input type="checkbox" value="6"> Sab</label>
+<label><input type="checkbox" value="0"> Min</label>
+</div>
+
+<button id="toggleBtn" onclick="toggleAlarm()">
+AKTIFKAN ALARM
+</button>
+
+<button id="stopBtn" onclick="stopAlarm()">
+STOP ALARM
+</button>
+
+<div class="status" id="status">
+Alarm belum aktif
+</div>
+
+<div id="message"></div>
+
+</div>
+
+<script>
+
+let alarmActive = false;
+let ringing = false;
+let lastTriggered = "";
+
+let audioContext = null;
+let oscillator = null;
+let gainNode = null;
+let soundTimer = null;
+
+const dayNames = [
+    "Minggu", "Senin", "Selasa",
+    "Rabu", "Kamis", "Jumat", "Sabtu"
+];
+
+// JAM DAN TANGGAL
+function updateClock() {
+
+    const now = new Date();
+
+    document.getElementById("clock").textContent =
+        now.toLocaleTimeString("id-ID", {
+            hour12: false
+        });
+
+    document.getElementById("date").textContent =
+        now.toLocaleDateString("id-ID", {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            year: "numeric"
+        });
+
+    checkAlarm(now);
+}
+
+// AKTIFKAN / MATIKAN ALARM
+async function toggleAlarm() {
+
+    const time = document.getElementById("alarmTime").value;
+
+    const selectedDays = document.querySelectorAll(
+        ".days input:checked"
+    );
+
+    if (!time) {
+        alert("Atur waktu alarm terlebih dahulu!");
+        return;
+    }
+
+    if (selectedDays.length === 0) {
+        alert("Pilih minimal satu hari!");
+        return;
+    }
+
+    if (!alarmActive) {
+
+        try {
+            const AudioContextClass =
+                window.AudioContext || window.webkitAudioContext;
+
+            if (AudioContextClass) {
+                audioContext = new AudioContextClass();
+                await audioContext.resume();
+            }
+        } catch (error) {
+            alert("Audio tidak dapat diaktifkan di browser ini.");
+            return;
+        }
+
+        alarmActive = true;
+
+        document.getElementById("toggleBtn").textContent =
+            "MATIKAN ALARM";
+
+        document.getElementById("toggleBtn").style.background =
+            "#dc2626";
+
+        const days = Array.from(selectedDays)
+            .map(input => dayNames[Number(input.value)]);
+
+        document.getElementById("status").textContent =
+            "Alarm aktif: " + time + " | " + days.join(", ");
+
+        updateClock();
+
+    } else {
+
+        alarmActive = false;
+
+        stopAlarm();
+
+        document.getElementById("toggleBtn").textContent =
+            "AKTIFKAN ALARM";
+
+        document.getElementById("toggleBtn").style.background =
+            "#16a34a";
+
+        document.getElementById("status").textContent =
+            "Alarm belum aktif";
+    }
+}
+
+// MEMERIKSA KONDISI ALARM
+function checkAlarm(now) {
+
+    if (!alarmActive || ringing) return;
+
+    const time = document.getElementById("alarmTime").value;
+
+    const selectedDays = Array.from(
+        document.querySelectorAll(".days input:checked")
+    ).map(input => Number(input.value));
+
+    const currentDay = now.getDay();
+
+    const currentTime =
+        String(now.getHours()).padStart(2, "0") + ":" +
+        String(now.getMinutes()).padStart(2, "0");
+
+    const A = alarmActive;
+    const B = currentTime === time;
+    const C = selectedDays.includes(currentDay);
+
+    // LOGIKA BOOLEAN: P = A AND B AND C
+    const P = A && B && C;
+
+    // Identitas alarm berdasarkan tanggal
+    const triggerKey =
+        now.getFullYear() + "-" +
+        now.getMonth() + "-" +
+        now.getDate() + "-" + time;
+
+    if (P && triggerKey !== lastTriggered) {
+
+        lastTriggered = triggerKey;
+        startAlarm();
+    }
+}
+
+// MEMULAI SUARA ALARM
+function startAlarm() {
+
+    if (!audioContext) return;
+
+    ringing = true;
+
+    document.getElementById("message").textContent =
+        "ALARM BERBUNYI! WAKTUNYA BANGUN!";
+
+    document.getElementById("stopBtn").style.display =
+        "block";
+
+    playSound();
+}
+
+// SUARA BERULANG
+function playSound() {
+
+    if (!ringing || !audioContext) return;
+
+    oscillator = audioContext.createOscillator();
+    gainNode = audioContext.createGain();
+
+    oscillator.type = "square";
+    oscillator.frequency.value = 880;
+
+    gainNode.gain.value = 0.12;
+
+    oscillator.connect(gainNode);
+    gainNode.connect(audioContext.destination);
+
+    oscillator.start();
+
+    soundTimer = setTimeout(() => {
+
+        oscillator.stop();
+
+        oscillator = null;
+
+        if (ringing) {
+            setTimeout(playSound, 300);
+        }
+
+    }, 500);
+}
+
+// STOP ALARM
+function stopAlarm() {
+
+    ringing = false;
+
+    clearTimeout(soundTimer);
+
+    if (oscillator) {
+
+        try {
+            oscillator.stop();
+        } catch (error) {}
+
+        oscillator = null;
+    }
+
+    document.getElementById("message").textContent = "";
+
+    document.getElementById("stopBtn").style.display =
+        "none";
+}
+
+// PEMERIKSAAN WAKTU SETIAP 1 DETIK
+setInterval(updateClock, 1000);
+
+updateClock();
+
+</script>
+
+</body>
+</html>
